@@ -1,0 +1,384 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Lead Research Request",
+        "formDescription": "Enter a company to research",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "=Company Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "=Your Email",
+              "fieldType": "email",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8a9ce04f-663a-4cd6-a66c-7ff061a5e5a7",
+      "name": "On form submission",
+      "webhookId": "7e693337-a87c-4f8c-87c0-1d3b840bdfca"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json[\"Company Name\"];\nconst email = $input.first().json[\"Your Email\"];\n\nconst cleaned = raw.trim();\nconst urlSlug = cleaned\n  .toLowerCase()\n  .replace(/[^a-z0-9]+/g, \"-\")\n  .replace(/^-+|-+$/g, \"\");\n\nconst searchQuery = `${cleaned} company`;\nconst newsQuery = `${cleaned} news 2025 OR 2026`;\n\nreturn [{\n  json: {\n    companyName: cleaned,\n    companySlug: urlSlug,\n    searchQuery: searchQuery,\n    newsQuery: newsQuery,\n    submitterEmail: email\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "a66ed67f-47e4-4c1c-a6d1-3ff82b737b19",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.exa.ai/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"={{ $json.newsQuery }}\",\n  \"numResults\": 5,\n  \"type\": \"neural\",\n  \"category\": \"news\",\n  \"contents\": {\n    \"text\": {\n      \"maxCharacters\": 1000\n    }\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        144
+      ],
+      "id": "5ae7eb88-ac5f-4194-8076-8c269580b48a",
+      "name": "Exa - News Search",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "W3g59nHfIM2NzwYY",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.exa.ai/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"={{ $json.searchQuery }}\",\n  \"numResults\": 5,\n  \"type\": \"neural\",\n  \"contents\": {\n    \"text\": {\n      \"maxCharacters\": 2000\n    }\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        416,
+        0
+      ],
+      "id": "c92ecbe7-63ac-4e6a-b023-2ef52b0c8256",
+      "name": "Exa - Web Search",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "W3g59nHfIM2NzwYY",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "I can see \"Header Auth account\" is already saved and selected — that's your Exa key wired in correctly. Good."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        640,
+        16
+      ],
+      "id": "beee789d-63a6-45e1-b9f5-8bae9e523e38",
+      "name": "Merge Results"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a B2B sales researcher writing briefs for a sales team.\nBe direct and specific. Plain text only, no markdown.\n\nWrite a prospect brief for: {{ $('Code in JavaScript').first().json.companyName }}\n\nCOMPANY OVERVIEW\nWhat does this company do, who are their customers, what is their business model?\n\nRECENT NEWS\nWhat have they announced recently worth mentioning in outreach?\nToday's date is 2026-03-20. Treat all provided dates as valid and current.\n\nLIKELY PAIN POINTS\nBased on their size and industry, what problems might they be trying to solve?\n\nOUTREACH ANGLE\nOne specific, non-generic opening line for a cold email to this company.\n\nKeep the whole brief under 250 words.\n\n--- WEB DATA ---\n{{ $('Exa - Web Search').first().json.results.map(r => r.title + ': ' + r.text).join('\\n\\n') }}\n\n--- NEWS DATA ---\n{{ $('Exa - News Search').first().json.results.map(r => r.title + ' (' + r.publishedDate + '): ' + r.text).join('\\n\\n') }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        912,
+        16
+      ],
+      "id": "681e9c1f-841a-4692-bb89-b1891929f933",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        912,
+        208
+      ],
+      "id": "d3b5be24-8ddf-49a3-9721-891eb6956e29",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vs5R4b1jqMNkOWhw",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Code in JavaScript').first().json.submitterEmail }}",
+        "subject": "=Prospect Brief: {{ $('Code in JavaScript').first().json.companyName }}",
+        "emailType": "text",
+        "message": "={{ $('Basic LLM Chain').first().json.text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1264,
+        16
+      ],
+      "id": "916a6399-1825-4be5-87e1-297fa9f2a657",
+      "name": "Send a message",
+      "webhookId": "7c5afbff-172c-43cd-8ada-969ab616eb3d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OS9uKmHQRGfzvULw",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $('Basic LLM Chain').first().json.text;\nconst company = $('Code in JavaScript').first().json.companyName;\nconst email = $('Code in JavaScript').first().json.submitterEmail;\n\nfunction extractSection(text, heading, nextHeading) {\n  const regex = new RegExp(\n    heading + '\\\\s*\\\\n([\\\\s\\\\S]*?)(?=' + nextHeading + '|$)', 'i'\n  );\n  const match = text.match(regex);\n  return match ? match[1].trim() : '';\n}\n\nconst overview = extractSection(text, 'COMPANY OVERVIEW', 'RECENT NEWS');\nconst news = extractSection(text, 'RECENT NEWS', 'LIKELY PAIN POINTS');\nconst painPoints = extractSection(text, 'LIKELY PAIN POINTS', 'OUTREACH ANGLE');\nconst outreachAngle = extractSection(text, 'OUTREACH ANGLE', '$');\n\nreturn [{\n  json: {\n    company,\n    email,\n    overview,\n    news,\n    painPoints,\n    outreachAngle,\n    date: new Date().toISOString().split('T')[0]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        16
+      ],
+      "id": "84ced368-ce04-4beb-befa-916d5c55cee8",
+      "name": "Parse Brief"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "3283d85f-df9c-80e6-9cda-e0a2596d61e9",
+          "mode": "list",
+          "cachedResultName": "Research Data",
+          "cachedResultUrl": "https://www.notion.so/3283d85fdf9c80e69cdae0a2596d61e9"
+        },
+        "title": "={{ $json.company }}\n",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Date Researched 1|date",
+              "includeTime": false,
+              "date": "={{ $json.date }}"
+            },
+            {
+              "key": "Submitted By|rich_text",
+              "textContent": "={{ $json.email }}"
+            },
+            {
+              "key": "Overview|rich_text",
+              "textContent": "={{ $json.overview }}"
+            },
+            {
+              "key": "Recent News|rich_text",
+              "textContent": "={{ $json.news }}"
+            },
+            {
+              "key": "Pain Points|rich_text",
+              "textContent": "={{ $json.painPoints }}"
+            },
+            {
+              "key": "Outreach Angle|rich_text",
+              "textContent": "={{ $json.outreachAngle }}"
+            },
+            {
+              "key": "Status|select",
+              "selectValue": "New"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        16
+      ],
+      "id": "bf4c19d3-9ac8-4a38-b0e0-ad83f2996beb",
+      "name": "Create a database page",
+      "credentials": {
+        "notionApi": {
+          "id": "MGsnHv8uEdS2oDaM",
+          "name": "Notion account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Exa - Web Search",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Exa - News Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exa - Web Search": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exa - News Search": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Parse Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Brief": {
+      "main": [
+        [
+          {
+            "node": "Create a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "2fe3ecee-070e-41ec-aee4-a60f4a427b61",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3239562929d800eee27023025437ac50ed8f205d8b85b329eaaefff653c6e256"
+  },
+  "id": "dDSxLFUffQ3FshKy",
+  "tags": []
+}
